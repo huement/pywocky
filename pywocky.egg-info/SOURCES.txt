@@ -9,6 +9,7 @@ gifs/pyGifr.py
 gifs/vid2gif.py
 optimize_scripts/optimize_images.py
 optimize_scripts/thumbnails.py
+optimize_scripts/youtube-dl.py
 pixel-artify/ascii_mac.py
 pixel-artify/pixelator.py
 pywocky/__init__.py
@@ -34,7 +35,9 @@ pywocky/tools/thumbnails.yaml
 pywocky/tools/tts-blendr.yaml
 pywocky/tools/vid2gif.yaml
 pywocky/tools/video-looper.yaml
+pywocky/tools/video_compositor.yaml
 pywocky/tools/webp2png.yaml
+pywocky/tools/youtube-dl.yaml
 submodules/tts-blendr/bootstrap.py
 submodules/tts-blendr/generate.py
 submodules/tts-blendr/main.py
@@ -66,6 +69,7 @@ vid_mog/ffmpeg_utils.py
 vid_mog/glitch_generator.py
 vid_mog/media_optimize.py
 vid_mog/retro_toolkit.py
+vid_mog/video_compositor.py
 vid_mog/pyviddy/cartoonize.py
 vid_mog/pyviddy/guided_filter.py
 vid_mog/pyviddy/looper.py

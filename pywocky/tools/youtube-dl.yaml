@@ -1,0 +1,24 @@
+id: youtube-dl
+name: YouTube Downloader
+script_path: optimize_scripts/youtube-dl.py
+description: "Downloads a YouTube video as a video file or as audio only."
+
+arguments:
+  - flag: "--url"
+    name: "YouTube URL"
+    type: "text"
+    required: true
+    placeholder: "Enter a YouTube video URL..."
+    description: "The URL of the YouTube video to download."
+
+  - flag: "--audio-only"
+    name: "Audio Only"
+    type: "boolean"
+    default: false
+    description: "If checked, only the audio will be downloaded."
+
+  - flag: "--output"
+    name: "Output Folder"
+    type: "file"
+    placeholder: "Defaults to 'downloads' directory"
+    description: "Output folder for the downloaded file."

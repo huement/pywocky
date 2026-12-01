@@ -1,7 +1,8 @@
-textual>=1.0.0
+textual>=8.2.8
 textual-slider>=0.2.0
 rich>=13.0.0
 pyyaml>=6.0.0
+ezpubsub>=0.3.0
 
 [ai]
 opencv-python>=4.8.0

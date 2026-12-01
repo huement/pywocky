@@ -9,12 +9,16 @@ description = "TUI orchestrator for media management tools"
 readme = "README.md"
 requires-python = ">=3.9"
 
-# Core dependencies strictly required for the TUI engine
+# Core dependencies strictly required for the TUI engine.
+# textual-window 0.8.1 declares textual<6. That pin is stale: the widget
+# runs on Textual 8. Install it with --no-deps so pip does not downgrade Textual:
+#   pip install --no-deps 'textual-window==0.8.1'
 dependencies = [
-    "textual>=1.0.0",
+    "textual>=8.2.8",
     "textual-slider>=0.2.0",
     "rich>=13.0.0",
     "pyyaml>=6.0.0",
+    "ezpubsub>=0.3.0",
 ]
 
 [project.optional-dependencies]

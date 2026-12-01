@@ -8,6 +8,7 @@ from pathlib import Path
 from textual import events, work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, ScrollableContainer, Vertical
+from textual.geometry import Size
 from textual.widget import Widget
 from textual.widgets import (
     Button,
@@ -23,6 +24,7 @@ from textual.widgets import (
     Static,
 )
 from textual.widgets.option_list import Option
+from textual_window import Window, WindowBar
 
 # Import TomJGooding/textual-slider with fallback check
 try:
@@ -208,6 +210,51 @@ class DynamicToolForm(Widget):
             )
 
 
+class LogWindow(Window):
+    """Floating console. Starts at about three quarters of its parent."""
+
+    DEFAULT_CSS = """
+    LogWindow {
+        position: absolute;
+    }
+    LogWindow #content_pane {
+        align-horizontal: left;
+        align-vertical: top;
+        padding: 0 0 0 1;
+    }
+    LogWindow RichLog {
+        width: 1fr;
+        height: 1fr;
+    }
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            id="console_window",
+            name="Console",
+            icon="📋",
+            mode="permanent",
+            start_open=False,
+            allow_resize=True,
+            allow_maximize=True,
+            menu_options={"Clear log": self.clear_log},
+        )
+
+    def compose(self) -> ComposeResult:
+        yield RichLog(highlight=True, markup=True, id="console_logs")
+
+    def clear_log(self) -> None:
+        self.query_one("#console_logs", RichLog).clear()
+
+    async def _calculate_all_sizes(self) -> tuple[Size, Size, Size]:
+        _size, min_size, max_size = await super()._calculate_all_sizes()
+        parent = self.parent
+        assert parent is not None
+        width = min(max(min_size.width, int(parent.size.width * 0.75)), max_size.width)
+        height = min(max(min_size.height, int(parent.size.height * 0.75)), max_size.height)
+        return Size(width, height), min_size, max_size
+
+
 class OrchestratorApp(App):
     CSS = """
     Screen { background: $surface; }
@@ -251,8 +298,7 @@ class OrchestratorApp(App):
     }
 
     .main-content { width: 68%; padding: 1; }
-    .form-pane { height: 60%; border-bottom: solid $accent; padding-bottom: 1; }
-    .log-pane { height: 40%; padding-top: 1; }
+    .form-pane { height: 1fr; }
 
     Label { margin-top: 1; text-style: bold; }
     Input, Select { margin-bottom: 1; }
@@ -346,6 +392,8 @@ class OrchestratorApp(App):
         return options
 
     def compose(self) -> ComposeResult:
+        # WindowBar has to be composed before Header and Footer, or it covers them.
+        yield WindowBar(start_open=True)
         yield Header(show_clock=True)
         with Horizontal():
             with Vertical(classes="sidebar"):
@@ -361,9 +409,7 @@ class OrchestratorApp(App):
                     for tool in self.tools:
                         yield DynamicToolForm(tool, id=tool["id"])
 
-                with Vertical(classes="log-pane"):
-                    yield Label("Console Output")
-                    yield RichLog(highlight=True, markup=True, id="console_logs")
+                yield LogWindow()
         yield Footer()
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
@@ -419,6 +465,22 @@ class OrchestratorApp(App):
 
         raise ValueError(f"Unsupported script type: {script_path.suffix}")
 
+    def reveal_console(self) -> None:
+        """Open the console. It stays minimized until a command needs it."""
+        self.query_one(LogWindow).open_state = True
+
+    def append_cli_value(self, cmd_args: list[str], flag: str, value: str) -> None:
+        """Add a form value to the command.
+
+        A flag that starts with '-' is a switch. Anything else is only the
+        positional argument's name, so the command gets the value alone.
+        """
+        flag = flag.strip()
+        if flag.startswith("-"):
+            cmd_args.extend([flag, value])
+        else:
+            cmd_args.append(value)
+
     def launch_interactive_app(self, tool: dict) -> None:
         try:
             cmd = self.resolve_execution_command(tool)
@@ -430,6 +492,7 @@ class OrchestratorApp(App):
                     ),
                 )
         except Exception as e:
+            self.reveal_console()
             log_widget = self.query_one("#console_logs", RichLog)
             log_widget.write(
                 f"[bold red]Failed to launch interactive app: {str(e)}[/bold red]"
@@ -437,6 +500,7 @@ class OrchestratorApp(App):
 
     @work(thread=True)
     def execute_tool(self, tool: dict) -> None:
+        self.call_from_thread(self.reveal_console)
         log_widget = self.query_one("#console_logs", RichLog)
         log_widget.clear()
         cmd_args = []
@@ -448,11 +512,7 @@ class OrchestratorApp(App):
             if arg["type"] in ("text", "file", "integer"):
                 val = self.query_one(widget_id, Input).value.strip()
                 if val:
-                    flag = arg.get("flag", "").strip()
-                    if flag:
-                        cmd_args.extend([flag, val])
-                    else:
-                        cmd_args.append(val)
+                    self.append_cli_value(cmd_args, arg.get("flag", ""), val)
                 elif arg.get("required"):
                     log_widget.write(
                         f"[bold red]Validation Error: {arg['name']} is required![/bold red]"
@@ -467,19 +527,11 @@ class OrchestratorApp(App):
                 else:
                     val = str(arg.get("default", 1))
 
-                flag = arg.get("flag", "").strip()
-                if flag:
-                    cmd_args.extend([flag, val])
-                else:
-                    cmd_args.append(val)
+                self.append_cli_value(cmd_args, arg.get("flag", ""), val)
             elif arg["type"] == "choice":
                 val = self.query_one(widget_id, Select).value
                 if val and val != Select.BLANK and str(val).strip() != "":
-                    flag = arg.get("flag", "").strip()
-                    if flag:
-                        cmd_args.extend([flag, str(val)])
-                    else:
-                        cmd_args.append(str(val))
+                    self.append_cli_value(cmd_args, arg.get("flag", ""), str(val))
             elif arg["type"] == "boolean":
                 if self.query_one(widget_id, Checkbox).value:
                     cmd_args.append(arg["flag"])

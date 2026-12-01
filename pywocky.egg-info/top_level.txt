@@ -2,6 +2,7 @@ code_snapshots
 file_mgmt
 gifs
 optimize_scripts
+output_images
 pixel-artify
 pywocky
 submodules

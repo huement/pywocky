@@ -5,7 +5,7 @@ description: "Turn raster PNGs or SVG vectors into pixel art with optional color
 
 arguments:
   # Core Inputs & Outputs
-  - flag: "input_image"
+  - flag: "" # Positional argument (pixelator.py input_image)
     name: "Input Image File"
     type: "file"
     required: true

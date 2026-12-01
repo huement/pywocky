@@ -14,3 +14,12 @@ code_snapshots/screenshots/*.png
 **/__pycache__/*
 **/__pycache__/**/*
 pywocky/__pycache__/*
+
+.env
+.env*
+.env
+
+output_images/
+output_images/**/*
+temp/*.gif
+.env

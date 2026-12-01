@@ -4,10 +4,11 @@ Version: 0.1.0
 Summary: TUI orchestrator for media management tools
 Requires-Python: >=3.9
 Description-Content-Type: text/markdown
-Requires-Dist: textual>=1.0.0
+Requires-Dist: textual>=8.2.8
 Requires-Dist: textual-slider>=0.2.0
 Requires-Dist: rich>=13.0.0
 Requires-Dist: pyyaml>=6.0.0
+Requires-Dist: ezpubsub>=0.3.0
 Provides-Extra: media
 Requires-Dist: moviepy>=2.0.0; extra == "media"
 Requires-Dist: Pillow>=10.0.0; extra == "media"
@@ -18,11 +19,20 @@ Requires-Dist: sk-video>=1.1.10; extra == "ai"
 Provides-Extra: all
 Requires-Dist: pywocky[ai,media]; extra == "all"
 
-# 🎛️ pywocky
+```
+ ◣◥◣◥◣◥◣◥◣◥■■■■■■■■■■■■■■■■■■■■■◤◢◤◢◤◢◤◢◤◢
+
+     \╲   ╱/
+ ┏━━━━━━━━━━━━━━━┓
+ ┃ █▓░▒▒░▒▒░░█ ● ┃  ▛▌ ▌▌ ▌▖▌ ▛▌ ▛▘ ▙▘ ▌▌
+ ┃ █▓░▒▒░▒▒░░█ ● ┃  ▙▌ ▙▌ ▚▚▘ ▙▌ ▙▖ ▛▖ ▙▌
+ ┃ █▓░▒▒░▒▒░░█ =̲̅̅ ┃  ▌  ▄▌              ▄▌
+ ┗━━━━━━━━━━━━━━━┛
+
+ ◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
+```
 
 ## Media Management Suite & TUI Orchestrator
-
-◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
 
 [![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Command](https://img.shields.io/badge/command-pywocky-00E5FF.svg?logo=gnumetacharacters&logoColor=white)](#-repository-architecture)
@@ -37,19 +47,19 @@ Powered by **Textual**, `pywocky` dynamically generates user interface forms fro
 
 ![pywocky_preview.png](pywocky_preview.png)
 
-◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
+◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
 
 ## ✨ Key Features
 
-* **🌐 Global `pywocky` CLI Command**: Installed via `pipx` or editable `pip` packages—type `pywocky` anywhere in your terminal to launch the interface regardless of your current directory.
-* **⚡ Dynamic YAML Manifest Engine**: Drop a `.yaml` file into `pywocky/tools/` and `pywocky` auto-generates forms, text validation, dropdown selects, and shell execution workflows.
-* **🚀 Interactive Sub-App Suspension**: Launches standalone TUI tools (like `tts-blendr`) seamlessly using Textual's `self.suspend()`, handing full TTY control to child apps before cleanly returning to `pywocky`.
-* **🧠 Smart Virtual Environment Routing**: Auto-detects and targets tool-specific virtual environments (`.venv`), allowing the primary TUI to run on standard runtimes while routing ML tools to isolated environments (e.g. Python 3.12 for `onnxruntime`).
-* **🎨 Categorized & Stylized Sidebar**: Automatic categorization and icon tagging (`🖼️ Image Processing`, `🎬 Video & Animation`, `🎙️ Audio & Speech`, `🛠️ Utilities & Code`).
-* **🍎 Apple Silicon GPU Acceleration**: Native integration with macOS **VideoToolbox** (`hevc_videotoolbox` / `h264_videotoolbox`) for ultra-fast HEVC/H.265 video encoding and 10-bit LUT color workflows.
-* **ONNX Powered Text to Speech Local AI**: Using [TTS-BLENDR](https://github.com/huement/tts-blendr) you can turn text files into custom totally unique blended voices locally using HuggingFace AI Models that run on basic hardware.
+- **🌐 Global `pywocky` CLI Command**: Installed via `pipx` or editable `pip` packages—type `pywocky` anywhere in your terminal to launch the interface regardless of your current directory.
+- **⚡ Dynamic YAML Manifest Engine**: Drop a `.yaml` file into `pywocky/tools/` and `pywocky` auto-generates forms, text validation, dropdown selects, and shell execution workflows.
+- **🚀 Interactive Sub-App Suspension**: Launches standalone TUI tools (like `tts-blendr`) seamlessly using Textual's `self.suspend()`, handing full TTY control to child apps before cleanly returning to `pywocky`.
+- **🧠 Smart Virtual Environment Routing**: Auto-detects and targets tool-specific virtual environments (`.venv`), allowing the primary TUI to run on standard runtimes while routing ML tools to isolated environments (e.g. Python 3.12 for `onnxruntime`).
+- **🎨 Categorized & Stylized Sidebar**: Automatic categorization and icon tagging (`🖼️ Image Processing`, `🎬 Video & Animation`, `🎙️ Audio & Speech`, `🛠️ Utilities & Code`).
+- **🍎 Apple Silicon GPU Acceleration**: Native integration with macOS **VideoToolbox** (`hevc_videotoolbox` / `h264_videotoolbox`) for ultra-fast HEVC/H.265 video encoding and 10-bit LUT color workflows.
+- **ONNX Powered Text to Speech Local AI**: Using [TTS-BLENDR](https://github.com/huement/tts-blendr) you can turn text files into custom totally unique blended voices locally using HuggingFace AI Models that run on basic hardware.
 
-◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
+◤◢◤◢◤◢◤◢◤◢■■■■■■■■■■■■■■■■■■■■■◣◥◣◥◣◥◣◥◣◥
 
 ## Repository Architecture
 
@@ -111,7 +121,7 @@ cd cli-media-res
 pipx install --editable ".[all]"
 ```
 
-*(Note: If using standard virtual environments instead of pipx, run pip install -e ".[all]" inside your active venv.)*
+_(Note: If using standard virtual environments instead of pipx, run pip install -e ".[all]" inside your active venv.)_
 
 You can also edit the `.[all]` for smaller options if you only plan on using a specific subset of the tools. For all the available options see this file `/pywocky.egg-info/requires.txt`
 
@@ -153,21 +163,21 @@ script_path: "file_mgmt/my_script.py"
 description: "Process files automatically using custom arguments."
 
 arguments:
-- name: "Target Directory"
-  flag: "" # Blank flag = Positional argument
-  type: "file"
-  default: "."
-  required: true
+  - name: "Target Directory"
+    flag: "" # Blank flag = Positional argument
+    type: "file"
+    default: "."
+    required: true
 
-- name: "Compression Level"
-  flag: "--level"
-  type: "integer"
-  default: "5"
+  - name: "Compression Level"
+    flag: "--level"
+    type: "integer"
+    default: "5"
 
-- name: "Enable Hard Core Mode"
-  flag: "--hardcore"
-  type: "boolean"
-  default: false
+  - name: "Enable Hard Core Mode"
+    flag: "--hardcore"
+    type: "boolean"
+    default: false
 ```
 
 ### 🚀 Interactive TUI Tools
@@ -182,7 +192,7 @@ icon: "🎙️"
 script_path: "submodules/tts-blendr/main.py"
 venv_path: "submodules/tts-blendr/.venv"
 interactive: true
- ```
+```
 
 ## 🧰 Summary of Included Tools
 
@@ -196,19 +206,25 @@ The pywocky command has a number of tools and actions that it can use. While you
 > python3 ./vid_mog/media_optimize.py [params]
 ```
 
-| **Category** | **Tool** | **Description** |
-| --- | --- | --- |
-| **🎙️ Audio & Speech** | **TTS Blendr** | Voice synthesis & dual-voice blending TUI *(Interactive)* |
-| **🖼️ Image Processing** | **Web & Image Optimizer** | Max compression in-place + auto WebP creation |
-| | **Smart Thumbnailer** | Distortion-free smart cropping & video frame capture |
-| | **PNG to WebP** | Fast batch PNG to WebP conversion |
-| | **WebP to PNG** | WebP to 1:1 PNG + 150% Lanczos upscaling |
-| | **S3 Sync & Upload** | S3/MinIO bucket folder sync with on-the-fly WebP conversion |
-| **🎬 Video & Animation** | **Video Optimizer & FX** | Hardware-accelerated HEVC/H.264, 10-bit LUTs, & FX |
-| | **CyberGif (pyGifr)** | Auto-bounding box folder GIF & MP4 compiler |
-| | **Video to GIF** | High-compression video-to-GIF converter |
-| **🛠️ Utilities & Code** | **Batch Filename Cleaner** | Strip unwanted substrings from folder filenames |
-| | **Code Snapshots** | Code screenshot generator |
+| **Category**             | **Tool**                              | **Description**                                                                       |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------- |
+| **🎙️ Audio & Speech**    | **TTS Blendr**                        | Voice synthesis & dual-voice blending TUI _(Interactive)_                             |
+| **🖼️ Image Processing**  | **Web & Image Optimizer**             | Max compression in-place + auto WebP creation                                         |
+|                          | **Smart Thumbnailer**                 | Distortion-free smart cropping & video frame capture                                  |
+|                          | **PNG to WebP**                       | Fast batch PNG to WebP conversion                                                     |
+|                          | **WebP to PNG**                       | WebP to 1:1 PNG + 150% Lanczos upscaling                                              |
+|                          | **Pixel Art Converter**               | Converts images/vectors into pixel art with color palettes, tinting, & distressed FX  |
+|                          | **S3 Sync & Upload**                  | S3/MinIO bucket folder sync with on-the-fly WebP conversion                           |
+| **🎬 Video & Animation** | **Video Optimizer & FX**              | Hardware-accelerated HEVC/H.264, 10-bit LUTs, & FX                                    |
+|                          | **Retro & Visual FX Engine**          | Applies CRT scanlines, film grain, bloom glow, & 3D LUT grading                       |
+|                          | **AI Cartoonizer & Media Suite**      | Multi-engine video cartoonization (Neural AI, FFmpeg recipes, frei0r, & GLSL Shaders) |
+|                          | **Video Databend & Glitch Generator** | Artistic video glitching, chromatic aberration, motion vectors, & temporal stack FX   |
+|                          | **Video Layer Compositor**            | Layer video clips with Multiply/Screen/Overlay blend modes & opacity controls         |
+|                          | **Video Looper Utility**              | Generates seamless repeat blocks or reverse boomerang cross-fade sequences            |
+|                          | **CyberGif (pyGifr)**                 | Auto-bounding box folder GIF & MP4 compiler                                           |
+|                          | **Video to GIF**                      | High-compression video-to-GIF converter                                               |
+| **🛠️ Utilities & Code**  | **Batch Filename Cleaner**            | Strip unwanted substrings from folder filenames                                       |
+|                          | **Code Snapshot Generator**           | Code screenshot generator using Silicon & ImageMagick                                 |
 
 ## 📄 License & Sponsorship
 
