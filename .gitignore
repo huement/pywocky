@@ -15,11 +15,10 @@ code_snapshots/screenshots/*.png
 **/__pycache__/**/*
 pywocky/__pycache__/*
 
+# Local secrets. A tracked .env stays commitable until it is removed from the index.
 .env
-.env*
-.env
+.env.*
 
 output_images/
 output_images/**/*
 temp/*.gif
-.env
