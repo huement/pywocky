@@ -1,0 +1,55 @@
+id: image-cleanup
+name: Image Cleanup
+category: "🖼️  Image Processing"
+description: Reformat all images in a folder to a single extension (png, jpg, or webp)
+script_path: optimize_scripts/image_cleanup.py
+
+arguments:
+  - name: Target Folder
+    flag: ""
+    type: file
+    default: "."
+    required: true
+    placeholder: "Path to folder of images..."
+
+  - name: Output Format
+    flag: "--format"
+    type: choice
+    required: true
+    default: "png"
+    choices:
+      - "png"
+      - "jpg"
+      - "webp"
+
+  - name: Quality
+    flag: "--quality"
+    type: slider
+    min: 0
+    max: 100
+    default: 85
+    description: "JPEG / WebP compression quality (0–100)"
+    show_when:
+      argument: Output Format
+      in: ["jpg", "webp"]
+
+  - name: PNG Mode
+    flag: "--png-mode"
+    type: choice
+    required: true
+    default: "24"
+    description: "PNG-8 = 256-color palette · PNG-24 = truecolor"
+    choices:
+      - label: "PNG-24 (truecolor)"
+        value: "24"
+      - label: "PNG-8 (palette)"
+        value: "8"
+    show_when:
+      argument: Output Format
+      in: ["png"]
+
+  - name: Keep Originals
+    flag: "--keep-originals"
+    type: boolean
+    default: false
+    description: "Keep source files after converting"

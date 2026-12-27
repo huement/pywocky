@@ -1,580 +1,690 @@
-import os
-import re
+"""PyWocky — unified Studio-style tabbed TUI for Media Tools, Spear of A-Log, and TTS Blendr."""
+
+from __future__ import annotations
+
 import shlex
-import subprocess
-import sys
-import yaml
-from pathlib import Path
-from textual import events, work
+
+from textual import work
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, ScrollableContainer, Vertical
-from textual.geometry import Size
-from textual.widget import Widget
 from textual.widgets import (
     Button,
     Checkbox,
-    ContentSwitcher,
     Footer,
     Header,
     Input,
-    Label,
     OptionList,
-    RichLog,
     Select,
     Static,
+    TabbedContent,
+    TabPane,
 )
-from textual.widgets.option_list import Option
-from textual_window import Window, WindowBar
+from textual_window import WindowBar
 
-# Import TomJGooding/textual-slider with fallback check
-try:
-    from textual_slider import Slider
-except ImportError:
-    Slider = None
-
-# --- ASCII ART BANNERS WITH RICH COLOR MARKUP ---
-BANNER_BOXED = """[bold cyan]█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█[/bold cyan]
-[bold cyan]█[/bold cyan]  [bold bright_white]▛▌ ▌▌ ▌▖▌ ▛▌ ▛▘ ▙▘ ▌▌[/bold bright_white]  [bold cyan]█[/bold cyan]
-[bold cyan]█[/bold cyan]  [bold bright_white]▙▌ ▙▌ ▚▚▘ ▙▌ ▙▖ ▛▖ ▙▌[/bold bright_white]  [bold cyan]█[/bold cyan]
-[bold cyan]█[/bold cyan]  [bold bright_white]▌  ▄▌              ▄▌[/bold bright_white]  [bold cyan]█[/bold cyan]
-[bold cyan]▉▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▉[/bold cyan]"""
-
-BANNER_TV = """    [bold yellow]\╲   ╱/[/bold yellow]
-[bold cyan] ┏━━━━━━━━━━━━━━━┓[/bold cyan]
-[bold cyan] ┃[/bold cyan] [bold bright_cyan]█▓░▒▒░▒▒░░█[/bold bright_cyan] [bold red]●[/bold red] [bold cyan]┃[/bold cyan]  [bold bright_white]▛▌ ▌▌ ▌▖▌ ▛▌ ▛▘ ▙▘ ▌▌[/bold bright_white]
-[bold cyan] ┃[/bold cyan] [bold bright_cyan]█▓░▒▒░▒▒░░█[/bold bright_cyan] [bold blue]●[/bold blue] [bold cyan]┃[/bold cyan]  [bold bright_white]▙▌ ▙▌ ▚▚▘ ▙▌ ▙▖ ▛▖ ▙▌[/bold bright_white]  
-[bold cyan] ┃[/bold cyan] [bold bright_cyan]█▓░▒▒░▒▒░░█[/bold bright_cyan] [bold yellow]=[/bold yellow] [bold cyan]┃[/bold cyan]  [bold bright_white]▌  ▄▌              ▄▌[/bold bright_white]
-[bold cyan] ┗━━━━━━━━━━━━━━━┛[/bold cyan]"""
+from pywocky import __version__
+from pywocky.catalog import CommandError, build_tool_command, load_tool_configs
+from pywocky.panes.home import HomePane
+from pywocky.panes.outputs import OutputsPane
+from pywocky.panes.spear import SpearPane
+from pywocky.panes.tools import ToolsPane
+from pywocky.panes.tts import TTSPane
+from pywocky.paths import REPO_ROOT
+from pywocky.runner import LogWindow, stream_command
 
 
-class ResponsiveBanner(Static):
-    """Dynamically swaps ASCII banners based on sidebar column width."""
+class PyWockyApp(App):
+    """Unified AV orchestrator with Home, Media Tools, Spear of A-Log, TTS Blendr, and Outputs."""
 
-    def on_resize(self, event: events.Resize) -> None:
-        """Fires whenever the widget or terminal layout resizes."""
-        if event.size.width >= 42:
-            self.update(BANNER_TV)
-        else:
-            self.update(BANNER_BOXED)
-
-
-def resolve_choice_options(choices_def) -> list[tuple[str, str]]:
-    """Resolves choice inputs whether static lists, dict option pairs, or glob patterns."""
-    if isinstance(choices_def, list):
-        options = []
-        for c in choices_def:
-            if isinstance(c, dict):
-                label = str(c.get("label", c.get("value", "")))
-                value = str(c.get("value", ""))
-                options.append((label, value))
-            elif isinstance(c, (list, tuple)) and len(c) == 2:
-                options.append((str(c[0]), str(c[1])))
-            else:
-                options.append((str(c), str(c)))
-        return options
-
-    if isinstance(choices_def, str):
-        repo_root = Path(__file__).parent.parent.absolute()
-        pattern_str = choices_def.strip()
-
-        match = re.search(r"[<{](.*?)[>}]", pattern_str)
-        extensions = []
-        if match:
-            ext_group = match.group(1)
-            extensions = [e.strip().lower() for e in ext_group.split(",")]
-            base_pattern = (
-                pattern_str[: match.start()] + "*" + pattern_str[match.end() :]
-            )
-        else:
-            base_pattern = pattern_str
-
-        clean_path = Path(base_pattern)
-        full_pattern_path = (
-            repo_root / clean_path if not clean_path.is_absolute() else clean_path
-        )
-
-        dir_path = full_pattern_path.parent
-        file_glob = full_pattern_path.name
-
-        options = []
-        if dir_path.exists() and dir_path.is_dir():
-            matched_files = list(dir_path.glob(file_glob))
-
-            if extensions:
-                valid_exts = {f".{e.lstrip('.')}" for e in extensions}
-                matched_files = [
-                    f for f in matched_files if f.suffix.lower() in valid_exts
-                ]
-
-            for f in sorted(matched_files, key=lambda x: x.name.lower()):
-                options.append((f.name, str(f.absolute())))
-
-        return options
-
-    return []
-
-
-class DynamicToolForm(Widget):
-    """Dynamically generates inputs, sliders, and controls for PyWocky tools."""
-
-    def __init__(self, tool_config: dict, **kwargs):
-        super().__init__(**kwargs)
-        self.config = tool_config
-
-    def compose(self) -> ComposeResult:
-        yield Label(f"[bold cyan]{self.config['name']}[/bold cyan]")
-        yield Label(f"[italic]{self.config.get('description', '')}[/italic]\n")
-
-        if self.config.get("interactive", False):
-            yield Label("This tool runs as a full interactive terminal application.")
-            yield Button(
-                f"🚀 Launch {self.config['name']}",
-                variant="primary",
-                id=f"btn_launch__{self.config['id']}",
-            )
-        else:
-            with ScrollableContainer():
-                for arg in self.config.get("arguments", []):
-                    yield Label(f"[bold]{arg['name']}:[/bold]")
-                    if "description" in arg and arg["type"] != "boolean":
-                        yield Label(f"[dim]{arg['description']}[/dim]")
-
-                    clean_flag = arg.get("flag", "").lstrip("-").replace("-", "_")
-                    widget_id = f"cfg__{self.config['id']}__{clean_flag}__{arg['type']}"
-
-                    if arg["type"] in ("text", "file", "integer"):
-                        yield Input(
-                            value=str(arg.get("default", "")),
-                            placeholder=arg.get("placeholder", ""),
-                            id=widget_id,
-                        )
-                    elif arg["type"] == "slider":
-                        min_val = int(arg.get("min", 1))
-                        max_val = int(arg.get("max", 100))
-                        default_val = int(arg.get("default", min_val))
-
-                        if Slider is not None:
-                            try:
-                                yield Slider(
-                                    min=min_val,
-                                    max=max_val,
-                                    value=default_val,
-                                    id=widget_id,
-                                )
-                            except Exception:
-                                yield Input(
-                                    value=str(default_val),
-                                    placeholder=f"Range {min_val}-{max_val}",
-                                    id=widget_id,
-                                )
-                        else:
-                            yield Input(
-                                value=str(default_val),
-                                placeholder=f"Range {min_val}-{max_val}",
-                                id=widget_id,
-                            )
-                    elif arg["type"] == "boolean":
-                        yield Checkbox(
-                            arg.get("description", "Enable flag"),
-                            value=bool(arg.get("default", False)),
-                            id=widget_id,
-                        )
-                    elif arg["type"] == "choice":
-                        select_options = resolve_choice_options(arg.get("choices", []))
-
-                        if not arg.get("required", False) and not any(
-                            v == "" for _, v in select_options
-                        ):
-                            select_options.insert(0, ("-- None (Disabled) --", ""))
-
-                        default_val = str(arg.get("default", ""))
-                        valid_values = [v for _, v in select_options]
-
-                        if default_val in valid_values:
-                            init_val = default_val
-                        elif select_options:
-                            init_val = select_options[0][1]
-                        else:
-                            init_val = Select.BLANK
-
-                        yield Select(
-                            options=[(label, val) for label, val in select_options],
-                            value=init_val,
-                            id=widget_id,
-                        )
-
-            yield Button(
-                f"Run {self.config['name']}",
-                variant="success",
-                id=f"btn__{self.config['id']}",
-            )
-
-
-class LogWindow(Window):
-    """Floating console. Starts at about three quarters of its parent."""
-
-    DEFAULT_CSS = """
-    LogWindow {
-        position: absolute;
+    TITLE = f"PyWocky v{__version__}"
+    CSS = """
+    Screen {
+        background: black;
+        color: white;
     }
-    LogWindow #content_pane {
-        align-horizontal: left;
-        align-vertical: top;
-        padding: 0 0 0 1;
+
+    Header {
+        background: black;
+        color: white;
+        border-bottom: double white;
     }
-    LogWindow RichLog {
-        width: 1fr;
+
+    Footer {
+        background: black;
+        color: white;
+    }
+
+    /* Top-level Tabs (StudioApp style) */
+    #main-tabs {
         height: 1fr;
     }
-    """
-
-    def __init__(self) -> None:
-        super().__init__(
-            id="console_window",
-            name="Console",
-            icon="📋",
-            mode="permanent",
-            start_open=False,
-            allow_resize=True,
-            allow_maximize=True,
-            menu_options={"Clear log": self.clear_log},
-        )
-
-    def compose(self) -> ComposeResult:
-        yield RichLog(highlight=True, markup=True, id="console_logs")
-
-    def clear_log(self) -> None:
-        self.query_one("#console_logs", RichLog).clear()
-
-    async def _calculate_all_sizes(self) -> tuple[Size, Size, Size]:
-        _size, min_size, max_size = await super()._calculate_all_sizes()
-        parent = self.parent
-        assert parent is not None
-        width = min(max(min_size.width, int(parent.size.width * 0.75)), max_size.width)
-        height = min(max(min_size.height, int(parent.size.height * 0.75)), max_size.height)
-        return Size(width, height), min_size, max_size
-
-
-class OrchestratorApp(App):
-    CSS = """
-    Screen { background: $surface; }
-
-    .sidebar {
-        width: 32%;
-        border-right: heavy $accent;
-        background: $surface-darken-2;
+    #main-tabs > ContentSwitcher {
+        height: 1fr;
+    }
+    TabPane {
+        height: 1fr;
+        padding: 0;
+    }
+    Tabs {
+        background: black;
+    }
+    Tab {
+        background: black;
+        color: #cccccc;
+    }
+    Tab.-active {
+        color: #00e5ff;
+        text-style: bold;
+    }
+    Underline > .underline--bar {
+        color: #00e5ff;
     }
 
-    #sidebar_banner {
-        width: 100%;
-        padding: 1 0 0 0;
-        content-align: center middle;
-        background: transparent;
+    /* Shared form typography & controls */
+    Label {
+        margin-top: 1;
+        text-style: bold;
+        color: white;
     }
-
-    #sidebar_subtitle {
+    Input, Select {
+        margin-bottom: 1;
+    }
+    Checkbox {
+        margin-bottom: 1;
+    }
+    Slider {
+        width: 1fr;
+        margin-bottom: 1;
+    }
+    .hint {
+        color: #9aa4ad;
+        text-style: italic;
+        height: auto;
+    }
+    .form-title {
+        color: #00e5ff;
+        text-style: bold;
+        margin-top: 0;
+    }
+    .form-fields {
+        height: 1fr;
+    }
+    Button.generate-btn {
         width: 100%;
         margin-top: 1;
-        padding-bottom: 1;
-        text-align: center;
-        color: $accent-lighten-2;
-        text-style: dim;
-        border-bottom: dashed $accent-darken-2;
+        background: #00e5ff;
+        color: black;
+        text-style: bold;
+        border: block #00e5ff;
+    }
+    Button.generate-btn:hover {
+        background: #5ff2ff;
     }
 
-    OptionList {
-        background: transparent;
-        border: none;
-        padding: 1 0;
+    /* Home / Title Screen */
+    TabPane#home {
+        align: center middle;
+        background: black;
     }
-    OptionList:focus {
-        border: none;
+    #home-pane {
+        width: 100%;
+        height: 100%;
+        align: center middle;
+        background: black;
     }
-    OptionList > .option-list--option-disabled {
-        color: #00E5FF;
+    #home-center {
+        width: 100%;
+        height: auto;
+        align: center middle;
+        background: black;
+    }
+    #home-logo {
+        width: 100%;
+        height: auto;
+        background: black;
+        content-align: center middle;
+    }
+    #home-tagline {
+        width: 100%;
+        height: 1;
+        margin-top: 1;
+        color: #ffcf33;
         text-style: bold;
-        background: $surface-lighten-1;
+        content-align: center middle;
+    }
+    #home-version {
+        width: 100%;
+        height: 1;
+        margin-top: 1;
+        color: #00e5ff;
+        text-style: bold;
+        content-align: center middle;
+    }
+    #home-status {
+        width: 100%;
+        height: 1;
+        margin-top: 1;
+        color: #cccccc;
+        content-align: center middle;
+    }
+    #home-nav {
+        width: 100%;
+        height: auto;
+        margin-top: 2;
+        align: center middle;
+    }
+    .home-btn {
+        width: auto;
+        min-width: 18;
+        margin: 0 1;
+        background: #111820;
+        color: white;
+        border: solid #00e5ff;
+    }
+    .home-btn:hover {
+        background: #00e5ff;
+        color: black;
+    }
+    .home-btn.spear-accent {
+        border: solid #00ff66;
+    }
+    .home-btn.spear-accent:hover {
+        background: #00ff66;
+        color: black;
+    }
+    .home-btn.tts-accent {
+        border: solid #f42557;
+    }
+    .home-btn.tts-accent:hover {
+        background: #f42557;
+        color: white;
+    }
+
+    /* Media Tools Tab */
+    #tools-pane {
+        height: 1fr;
+    }
+    #tools-list {
+        width: 30%;
+        height: 100%;
+        background: black;
+        border-right: solid white;
+        padding: 0;
+    }
+    #tools-list:focus {
+        border-right: solid #00e5ff;
+    }
+    #tools-list > .option-list--option-disabled {
+        color: #00e5ff;
+        text-style: bold;
+        background: #0d1b24;
         opacity: 100%;
     }
+    #tools-list > .option-list--option-highlighted {
+        background: #00e5ff;
+        color: black;
+        text-style: bold;
+    }
+    #tools-switch {
+        width: 70%;
+        height: 100%;
+        padding: 1 2;
+    }
+    DynamicToolForm {
+        height: 100%;
+    }
+    #command-preview {
+        height: 3;
+        padding: 0 1;
+        color: #00e5ff;
+        background: #080c10;
+        border-top: solid #2a343d;
+        content-align: left middle;
+    }
 
-    .main-content { width: 68%; padding: 1; }
-    .form-pane { height: 1fr; }
+    /* Spear of A-Log Tab */
+    #spear-pane {
+        height: 1fr;
+        padding: 0 1;
+    }
+    #spear-header {
+        height: 3;
+        align: left middle;
+        border-bottom: solid #00ff66;
+        margin-bottom: 1;
+    }
+    #spear-title {
+        width: auto;
+        margin-right: 2;
+        color: #00ff66;
+        text-style: bold;
+        content-align: left middle;
+    }
+    .spear-inline-label {
+        width: auto;
+        margin: 0 1;
+        color: #00ff66;
+        content-align: left middle;
+    }
+    #spear-out-dir {
+        width: 1fr;
+        margin: 0;
+    }
+    #spear-body {
+        height: 1fr;
+    }
+    #spear-left {
+        width: 60%;
+        height: 100%;
+        padding-right: 1;
+        border-right: solid #2a343d;
+    }
+    #spear-right {
+        width: 40%;
+        height: 100%;
+        padding-left: 1;
+    }
+    #spear-subtabs {
+        height: 1fr;
+    }
+    #spear-subtabs > ContentSwitcher {
+        height: 1fr;
+    }
+    #spear-subtabs Tab.-active {
+        color: #00ff66;
+    }
+    #spear-subtabs Underline > .underline--bar {
+        color: #00ff66;
+    }
+    .spear-form {
+        height: 1fr;
+        padding: 0 1;
+    }
+    .spear-label {
+        margin-top: 1;
+        color: #00ff66;
+        text-style: bold;
+    }
+    .time-row {
+        height: 3;
+        margin-bottom: 1;
+    }
+    .time-input {
+        width: 1fr;
+        margin-right: 1;
+    }
+    .spear-opt-row {
+        height: 3;
+        align: left middle;
+        margin-top: 1;
+    }
+    .spear-col-label {
+        width: 12;
+        margin: 0 1 0 0;
+        color: #00ff66;
+        content-align: left middle;
+    }
+    .spear-col-widget {
+        width: 1fr;
+        margin-right: 1;
+    }
+    .spear-half {
+        width: 1fr;
+        height: 3;
+        align: left middle;
+    }
+    .spear-half-label {
+        width: auto;
+        height: 3;
+        margin: 0;
+        padding: 1 1 0 0;
+        color: #00ff66;
+    }
+    .spear-half-widget {
+        width: 1fr;
+        margin: 0 1 0 0;
+    }
+    #yt-auth-status {
+        height: auto;
+        margin: 0;
+        color: $text-muted;
+    }
+    #spear-actions {
+        height: 3;
+        margin-top: 1;
+    }
+    .spear-go-btn {
+        width: 2fr;
+        margin-right: 1;
+        background: #00ff66;
+        color: black;
+        text-style: bold;
+        border: block #00ff66;
+    }
+    #spear-btn-cancel {
+        width: 1fr;
+    }
+    #spear-pbar {
+        margin-top: 1;
+    }
+    #spear-pbar .bar--complete {
+        color: #00ff66;
+    }
+    #spear-status, #spear-eta {
+        height: auto;
+        margin-top: 1;
+        color: white;
+    }
+    #spear-log {
+        height: 1fr;
+        margin-top: 1;
+        border: solid #00ff66;
+        background: black;
+    }
 
-    Label { margin-top: 1; text-style: bold; }
-    Input, Select { margin-bottom: 1; }
-    Slider { width: 1fr; margin-bottom: 1; }
-    Checkbox { margin-top: 0; margin-bottom: 1; }
-    Button { margin-top: 1; width: 100%; }
+    /* TTS Blendr Tab */
+    #tts-pane {
+        height: 1fr;
+        padding: 1;
+    }
+    #tts-left {
+        width: 55%;
+        height: 100%;
+        padding-right: 2;
+        border-right: solid #2a343d;
+    }
+    #tts-right {
+        width: 45%;
+        height: 100%;
+        padding-left: 2;
+    }
+    .tts-section-title {
+        color: #f42557;
+        text-style: bold;
+        margin-top: 0;
+        margin-bottom: 1;
+    }
+    #tts-file-bar {
+        height: 3;
+        margin-bottom: 1;
+        align: left middle;
+    }
+    #tts-file-display {
+        width: 1fr;
+        height: 3;
+        padding: 0 1;
+        border: solid #2a343d;
+        content-align: left middle;
+        color: #cccccc;
+    }
+    #tts-file-bar Button {
+        width: auto;
+        min-width: 10;
+        margin-left: 1;
+    }
+    #tts-text-area {
+        height: 1fr;
+        border: solid #00e5ff;
+        background: #080c10;
+    }
+    #tts-mode {
+        height: auto;
+        margin-bottom: 1;
+        background: #080c10;
+        border: solid #2a343d;
+    }
+    #tts-voice-2-wrap {
+        height: auto;
+    }
+    #tts-actions {
+        height: 3;
+        margin-top: 1;
+    }
+    #tts-generate-btn {
+        width: 2fr;
+        margin-top: 0;
+        margin-right: 1;
+    }
+    #tts-open-btn {
+        width: 1fr;
+    }
+
+    /* FilePickerModal from voiceblend_tui */
+    FileSelectionModal {
+        align: center middle;
+    }
+    FileSelectionModal > Vertical {
+        width: 80;
+        height: 30;
+        background: black;
+        border: heavy #00e5ff;
+        padding: 1 2;
+    }
+    FileSelectionModal #file-tree {
+        height: 1fr;
+        border: solid #2a343d;
+        margin: 1 0;
+    }
+    FileSelectionModal Horizontal {
+        height: 3;
+        align: right middle;
+    }
+    FileSelectionModal Button {
+        margin-left: 1;
+    }
+
+    /* Outputs Tab */
+    #outputs-pane {
+        height: 1fr;
+        padding: 0 1;
+    }
+    #outputs-bar {
+        height: 3;
+        margin-bottom: 1;
+        align: left middle;
+    }
+    .dir-btn {
+        width: auto;
+        margin-right: 1;
+    }
+    #outputs-body {
+        height: 1fr;
+    }
+    #outputs-tree {
+        width: 45%;
+        height: 100%;
+        border-right: solid white;
+        background: black;
+    }
+    #file-pane {
+        width: 55%;
+        height: 100%;
+        padding: 0 2;
+    }
+    #file-info {
+        height: 1fr;
+        margin-top: 1;
+        color: #cccccc;
+    }
+    #file-actions {
+        height: 3;
+        margin-top: 1;
+    }
+    #file-actions Button {
+        margin-right: 1;
+    }
     """
 
-    BINDINGS = [("q", "quit", "Quit PyWocky")]
+    BINDINGS = [
+        ("1", "tab('home')", "Home"),
+        ("2", "tab('tools')", "Tools"),
+        ("3", "tab('spear')", "Spear"),
+        ("4", "tab('tts')", "TTS"),
+        ("5", "tab('outputs')", "Outputs"),
+        ("g", "run_active", "Run"),
+        ("c", "toggle_console", "Console"),
+        ("q", "quit", "Quit"),
+    ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-        self.tools = self.load_tool_configs()
-
-    def detect_category_and_icon(self, tool: dict) -> tuple[str, str]:
-        if "category" in tool and "icon" in tool:
-            return tool["category"], tool["icon"]
-
-        tid = tool.get("id", "").lower()
-        name = tool.get("name", "").lower()
-
-        if any(
-            k in tid or k in name
-            for k in ["png", "webp", "img", "thumb", "image", "pixel"]
-        ):
-            return "🖼️  Image Processing", tool.get("icon", "🔘")
-        elif any(
-            k in tid or k in name
-            for k in [
-                "vid",
-                "gif",
-                "loop",
-                "media_optimize",
-                "retro_toolkit",
-                "cartoon",
-            ]
-        ):
-            return "🎬 Video & Animation", tool.get("icon", "🔘")
-        elif any(k in tid or k in name for k in ["tts", "blendr", "voice", "audio"]):
-            return "🎙️  Audio & Speech", tool.get("icon", "🔘")
-        elif any(
-            k in tid or k in name for k in ["code", "s3", "clean", "rename", "snapshot"]
-        ):
-            return "🛠️  Utilities & Code", tool.get("icon", "🔘")
-
-        return "🔧  General Tools", tool.get("icon", "🔘")
-
-    def load_tool_configs(self) -> list[dict]:
-        tools_dir = Path(__file__).parent / "tools"
-        configs = []
-        seen_ids = set()
-
-        if tools_dir.exists():
-            for file in sorted(tools_dir.glob("*.yaml")):
-                with open(file, "r") as f:
-                    tool = yaml.safe_load(f)
-                    if not tool or "id" not in tool:
-                        continue
-
-                    tool_id = tool["id"]
-                    if tool_id in seen_ids:
-                        continue
-                    seen_ids.add(tool_id)
-
-                    cat, icon = self.detect_category_and_icon(tool)
-                    tool["category"] = cat
-                    tool["icon"] = icon
-                    configs.append(tool)
-        return configs
-
-    def build_sidebar_options(self) -> list[Option]:
-        grouped = {}
-        for tool in self.tools:
-            grouped.setdefault(tool["category"], []).append(tool)
-
-        options = []
-        for cat_name in sorted(grouped.keys()):
-            options.append(
-                Option(
-                    f"[bold cyan3]── {cat_name.upper()} ──[/bold cyan3]", disabled=True
-                )
-            )
-
-            sorted_tools = sorted(grouped[cat_name], key=lambda x: x["name"])
-            for tool in sorted_tools:
-                prompt = f" {tool['icon']}  {tool['name']}"
-                options.append(Option(prompt, id=tool["id"]))
-
-            options.append(Option("", disabled=True))
-
-        return options
+        self.tools = load_tool_configs(include_interactive=False)
+        self._busy = False
 
     def compose(self) -> ComposeResult:
         # WindowBar has to be composed before Header and Footer, or it covers them.
         yield WindowBar(start_open=True)
         yield Header(show_clock=True)
-        with Horizontal():
-            with Vertical(classes="sidebar"):
-                yield ResponsiveBanner(BANNER_BOXED, id="sidebar_banner")
-                yield Label("── AV ORCHESTRATOR SUITE ──", id="sidebar_subtitle")
-                yield OptionList(*self.build_sidebar_options(), id="tool_selector")
-
-            with Vertical(classes="main-content"):
-                initial_id = self.tools[0]["id"] if self.tools else None
-                with ContentSwitcher(
-                    initial=initial_id, classes="form-pane", id="form_switcher"
-                ):
-                    for tool in self.tools:
-                        yield DynamicToolForm(tool, id=tool["id"])
-
-                yield LogWindow()
+        with TabbedContent(initial="home", id="main-tabs"):
+            with TabPane("Home", id="home"):
+                yield HomePane(id="home-pane")
+            with TabPane("Media Tools", id="tools"):
+                yield ToolsPane(self.tools, id="tools-pane")
+            with TabPane("Spear of A-Log", id="spear"):
+                yield SpearPane(id="spear-pane")
+            with TabPane("TTS Blendr", id="tts"):
+                yield TTSPane(id="tts-pane")
+            with TabPane("Outputs", id="outputs"):
+                yield OutputsPane(id="outputs-pane")
+        yield Static("", id="command-preview")
+        yield LogWindow()
         yield Footer()
 
-    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_id:
-            self.query_one("#form_switcher", ContentSwitcher).current = event.option_id
+    def on_mount(self) -> None:
+        self.refresh_command_preview()
+
+    def action_tab(self, tab_id: str) -> None:
+        self.query_one("#main-tabs", TabbedContent).active = tab_id
+        self.refresh_command_preview()
+
+    def action_toggle_console(self) -> None:
+        win = self.query_one(LogWindow)
+        win.open_state = not win.open_state
+
+    def action_run_active(self) -> None:
+        active = self.query_one("#main-tabs", TabbedContent).active
+        if active == "tools":
+            tool_id = self.query_one("#tools-pane", ToolsPane).current
+            if tool_id:
+                self.run_yaml_tool(tool_id)
+        elif active == "spear":
+            self.query_one("#spear-pane", SpearPane).trigger_start()
+        elif active == "tts":
+            self.query_one("#tts-pane", TTSPane).trigger_generate()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if not event.button.id:
+        bid = event.button.id or ""
+        if bid.startswith("nav__"):
+            self.action_tab(bid.removeprefix("nav__"))
+        elif bid.startswith("run__"):
+            self.run_yaml_tool(bid.removeprefix("run__"))
+
+    def on_input_changed(self, _event: Input.Changed) -> None:
+        self.refresh_command_preview()
+
+    def on_select_changed(self, _event: Select.Changed) -> None:
+        self.refresh_command_preview()
+
+    def on_checkbox_changed(self, _event: Checkbox.Changed) -> None:
+        self.refresh_command_preview()
+
+    def on_option_list_option_highlighted(self, _event: OptionList.OptionHighlighted) -> None:
+        self.refresh_command_preview()
+
+    def on_option_list_option_selected(self, _event: OptionList.OptionSelected) -> None:
+        self.refresh_command_preview()
+
+    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        if event.tabbed_content.id == "main-tabs":
+            self.refresh_command_preview()
+
+    def refresh_command_preview(self) -> None:
+        try:
+            preview = self.query_one("#command-preview", Static)
+            active = self.query_one("#main-tabs", TabbedContent).active
+        except Exception:
             return
 
-        if event.button.id.startswith("btn_launch__"):
-            tool_id = event.button.id.replace("btn_launch__", "")
-            tool = next(t for t in self.tools if t["id"] == tool_id)
-            self.launch_interactive_app(tool)
+        if active != "tools":
+            preview.display = False
+            return
 
-        elif event.button.id.startswith("btn__"):
-            tool_id = event.button.id.replace("btn__", "")
-            tool = next(t for t in self.tools if t["id"] == tool_id)
-            self.execute_tool(tool)
+        preview.display = True
+        tools_pane = self.query_one("#tools-pane", ToolsPane)
+        form = tools_pane.active_form()
+        if form is None:
+            preview.update("")
+            return
 
-    def resolve_execution_command(self, tool_config: dict) -> list[str]:
-        repo_root = Path(__file__).parent.parent.absolute()
-        script_path = repo_root / tool_config["script_path"]
-
-        if not script_path.exists():
-            raise FileNotFoundError(f"Script not found at: {script_path}")
-
-        if script_path.suffix == ".py":
-            if "venv_path" in tool_config:
-                venv_dir = repo_root / tool_config["venv_path"]
-                for binary_name in ("python", "python3"):
-                    explicit_venv = venv_dir / "bin" / binary_name
-                    if explicit_venv.exists():
-                        return [str(explicit_venv), str(script_path)]
-
-            script_dir = script_path.parent
-            for venv_name in (".venv", "venv"):
-                for binary_name in ("python", "python3"):
-                    python_binary = script_dir / venv_name / "bin" / binary_name
-                    if python_binary.exists():
-                        return [str(python_binary), str(script_path)]
-
-            for venv_name in (".venv", "venv"):
-                for binary_name in ("python", "python3"):
-                    python_binary = repo_root / venv_name / "bin" / binary_name
-                    if python_binary.exists():
-                        return [str(python_binary), str(script_path)]
-
-            return [sys.executable, str(script_path)]
-
-        if script_path.suffix == ".sh":
-            return ["bash", str(script_path)]
-
-        raise ValueError(f"Unsupported script type: {script_path.suffix}")
+        tool = tools_pane.by_id[tools_pane.current]
+        try:
+            cmd = build_tool_command(tool, form.values())
+            preview.update(f"$ {shlex.join(cmd)}")
+        except CommandError as exc:
+            preview.update(f"[yellow]{exc}[/yellow]")
+        except Exception:
+            preview.update("")
 
     def reveal_console(self) -> None:
-        """Open the console. It stays minimized until a command needs it."""
         self.query_one(LogWindow).open_state = True
 
-    def append_cli_value(self, cmd_args: list[str], flag: str, value: str) -> None:
-        """Add a form value to the command.
+    def log_plain(self, line: str) -> None:
+        self.query_one(LogWindow).write_plain(line)
 
-        A flag that starts with '-' is a switch. Anything else is only the
-        positional argument's name, so the command gets the value alone.
-        """
-        flag = flag.strip()
-        if flag.startswith("-"):
-            cmd_args.extend([flag, value])
-        else:
-            cmd_args.append(value)
+    def log_markup(self, markup: str) -> None:
+        self.query_one(LogWindow).write_markup(markup)
 
-    def launch_interactive_app(self, tool: dict) -> None:
+    def run_yaml_tool(self, tool_id: str) -> None:
+        tools_pane = self.query_one("#tools-pane", ToolsPane)
+        tool = tools_pane.by_id.get(tool_id)
+        if tool is None:
+            return
+
+        self.reveal_console()
+        if self._busy:
+            self.log_markup("[bold yellow]A tool is already running. Please wait.[/bold yellow]")
+            return
+
+        form = tools_pane.query_one(f"#{tool_id}")
         try:
-            cmd = self.resolve_execution_command(tool)
-            with self.suspend():
-                subprocess.run(
-                    cmd,
-                    cwd=str(
-                        Path(__file__).parent.parent / Path(tool["script_path"]).parent
-                    ),
-                )
-        except Exception as e:
-            self.reveal_console()
-            log_widget = self.query_one("#console_logs", RichLog)
-            log_widget.write(
-                f"[bold red]Failed to launch interactive app: {str(e)}[/bold red]"
-            )
+            cmd = build_tool_command(tool, form.values())
+        except CommandError as exc:
+            self.log_markup(f"[bold red]Validation error:[/] {exc}")
+            return
+
+        self._busy = True
+        self.query_one(LogWindow).clear_log()
+        self.log_markup(f"[bold #00e5ff]Running:[/] {shlex.join(cmd)}\n")
+        self._stream_yaml_tool(cmd)
 
     @work(thread=True)
-    def execute_tool(self, tool: dict) -> None:
-        self.call_from_thread(self.reveal_console)
-        log_widget = self.query_one("#console_logs", RichLog)
-        log_widget.clear()
-        cmd_args = []
-
-        for arg in tool.get("arguments", []):
-            clean_flag = arg.get("flag", "").lstrip("-").replace("-", "_")
-            widget_id = f"#cfg__{tool['id']}__{clean_flag}__{arg['type']}"
-
-            if arg["type"] in ("text", "file", "integer"):
-                val = self.query_one(widget_id, Input).value.strip()
-                if val:
-                    self.append_cli_value(cmd_args, arg.get("flag", ""), val)
-                elif arg.get("required"):
-                    log_widget.write(
-                        f"[bold red]Validation Error: {arg['name']} is required![/bold red]"
-                    )
-                    return
-            elif arg["type"] == "slider":
-                slider_widget = self.query_one(widget_id)
-                if hasattr(slider_widget, "value"):
-                    val = str(slider_widget.value)
-                elif isinstance(slider_widget, Input):
-                    val = slider_widget.value.strip()
-                else:
-                    val = str(arg.get("default", 1))
-
-                self.append_cli_value(cmd_args, arg.get("flag", ""), val)
-            elif arg["type"] == "choice":
-                val = self.query_one(widget_id, Select).value
-                if val and val != Select.BLANK and str(val).strip() != "":
-                    self.append_cli_value(cmd_args, arg.get("flag", ""), str(val))
-            elif arg["type"] == "boolean":
-                if self.query_one(widget_id, Checkbox).value:
-                    cmd_args.append(arg["flag"])
+    def _stream_yaml_tool(self, cmd: list[str]) -> None:
+        def emit(line: str) -> None:
+            self.call_from_thread(self.log_plain, line)
 
         try:
-            base_cmd = self.resolve_execution_command(tool)
-            full_cmd = base_cmd + cmd_args
-
-            log_widget.write(
-                f"[bold cyan]Running Pipeline:[/bold cyan] {shlex.join(full_cmd)}\n"
-            )
-
-            repo_root = Path(__file__).parent.parent
-            process = subprocess.Popen(
-                full_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-                cwd=str(repo_root),
-            )
-
-            if process.stdout:
-                for line in process.stdout:
-                    log_widget.write(line.strip())
-
-            process.wait()
-            if process.returncode == 0:
-                log_widget.write(
-                    "\n[bold green]✓ Execution Completed Successfully.[/bold green]"
+            code = stream_command(cmd, REPO_ROOT, emit)
+            if code == 0:
+                self.call_from_thread(
+                    self.log_markup, "\n[bold #00ff66]✓ Execution completed successfully.[/]"
                 )
             else:
-                log_widget.write(
-                    f"\n[bold red]✗ Pipeline Failed (Exit Code: {process.returncode})[/bold red]"
+                self.call_from_thread(
+                    self.log_markup, f"\n[bold red]✗ Failed (exit code {code}).[/bold red]"
                 )
+        except Exception as exc:
+            self.call_from_thread(self.log_markup, f"[bold red]Runtime error: {exc}[/bold red]")
+        finally:
+            self.call_from_thread(self._clear_busy)
 
-        except Exception as e:
-            log_widget.write(f"[bold red]Runtime Failure: {str(e)}[/bold red]")
+    def _clear_busy(self) -> None:
+        self._busy = False
 
 
-def main():
-    app = OrchestratorApp()
-    app.run()
+# Keep backward-compatible alias in case anything imports OrchestratorApp.
+OrchestratorApp = PyWockyApp
+
+
+def main() -> None:
+    PyWockyApp().run()
 
 
 if __name__ == "__main__":

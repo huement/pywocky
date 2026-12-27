@@ -4,42 +4,53 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pywocky"
-version = "0.1.0"
-description = "TUI orchestrator for media management tools"
+version = "0.2.0"
+description = "Unified TUI orchestrator for PyWocky media tools, Spear of A-Log, and TTS Blendr"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11,<3.14"
 
-# Core dependencies strictly required for the TUI engine.
-# textual-window 0.8.1 declares textual<6. That pin is stale: the widget
-# runs on Textual 8. Install it with --no-deps so pip does not downgrade Textual:
-#   pip install --no-deps 'textual-window==0.8.1'
 dependencies = [
+    # TUI core
     "textual>=8.2.8",
     "textual-slider>=0.2.0",
+    "textual-window==0.8.1",
+    "ezpubsub>=0.3.0",
     "rich>=13.0.0",
     "pyyaml>=6.0.0",
-    "ezpubsub>=0.3.0",
+    "python-dotenv>=1.0.0",
+    # Media & image processing
+    "Pillow>=10.0.0",
+    "numpy>=2.0.2",
+    "moviepy>=2.0.0",
+    "imageio-ffmpeg>=0.5.0",
+    "opencv-python>=4.8.0,<=5.0.0.93",
+    "scipy>=1.13.0",
+    "sk-video>=1.1.10",
+    "tqdm>=4.66.0",
+    # Spear of A-Log (Kick & YouTube grabber)
+    # [default] adds yt-dlp-ejs and [deno] a JS runtime: YouTube needs both to
+    # solve its "n challenge" (otherwise formats go missing).
+    "yt-dlp[default,deno]>=2026.12.12",
+    "youtube-transcript-api>=1.2.4",
+    # TTS Blendr (Kokoro ONNX voice blender)
+    "onnxruntime==1.20.1",
+    "kokoro-onnx>=0.4.7",
+    "soundfile>=0.12.0",
+    "colorlog>=6.8.0",
 ]
 
-[project.optional-dependencies]
-media = [
-    "moviepy>=2.0.0",
-    "Pillow>=10.0.0",
-]
-ai = [
-    "opencv-python>=4.8.0",
-    "numpy>=1.26.0",
-    "sk-video>=1.1.10",
-]
-all = [
-    "pywocky[media,ai]",
-]
+# textual-window 0.8.1 declares textual<6, which is stale: it runs on Textual 8.
+[[tool.uv.dependency-metadata]]
+name = "textual-window"
+version = "0.8.1"
+requires-dist = ["ezpubsub>=0.3.0"]
 
 [project.scripts]
 pywocky = "pywocky.app:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["pywocky*"]
 
 [tool.setuptools.package-data]
 pywocky = ["tools/*.yaml"]

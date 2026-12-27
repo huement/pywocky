@@ -1,12 +1,1 @@
-code_snapshots
-file_mgmt
-gifs
-optimize_scripts
-output_images
-pixel-artify
 pywocky
-submodules
-swatches
-temp
-venv
-vid_mog

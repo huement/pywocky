@@ -1,23 +1,30 @@
 Metadata-Version: 2.4
 Name: pywocky
-Version: 0.1.0
-Summary: TUI orchestrator for media management tools
-Requires-Python: >=3.9
+Version: 0.2.0
+Summary: Unified TUI orchestrator for PyWocky media tools, Spear of A-Log, and TTS Blendr
+Requires-Python: <3.14,>=3.11
 Description-Content-Type: text/markdown
 Requires-Dist: textual>=8.2.8
 Requires-Dist: textual-slider>=0.2.0
+Requires-Dist: textual-window==0.8.1
+Requires-Dist: ezpubsub>=0.3.0
 Requires-Dist: rich>=13.0.0
 Requires-Dist: pyyaml>=6.0.0
-Requires-Dist: ezpubsub>=0.3.0
-Provides-Extra: media
-Requires-Dist: moviepy>=2.0.0; extra == "media"
-Requires-Dist: Pillow>=10.0.0; extra == "media"
-Provides-Extra: ai
-Requires-Dist: opencv-python>=4.8.0; extra == "ai"
-Requires-Dist: numpy>=1.26.0; extra == "ai"
-Requires-Dist: sk-video>=1.1.10; extra == "ai"
-Provides-Extra: all
-Requires-Dist: pywocky[ai,media]; extra == "all"
+Requires-Dist: python-dotenv>=1.0.0
+Requires-Dist: Pillow>=10.0.0
+Requires-Dist: numpy>=2.0.2
+Requires-Dist: moviepy>=2.0.0
+Requires-Dist: imageio-ffmpeg>=0.5.0
+Requires-Dist: opencv-python<=5.0.0.93,>=4.8.0
+Requires-Dist: scipy>=1.13.0
+Requires-Dist: sk-video>=1.1.10
+Requires-Dist: tqdm>=4.66.0
+Requires-Dist: yt-dlp[default,deno]>=2026.12.12
+Requires-Dist: youtube-transcript-api>=1.2.4
+Requires-Dist: onnxruntime==1.20.1
+Requires-Dist: kokoro-onnx>=0.4.7
+Requires-Dist: soundfile>=0.12.0
+Requires-Dist: colorlog>=6.8.0
 
 ```
  ◣◥◣◥◣◥◣◥◣◥■■■■■■■■■■■■■■■■■■■■■◤◢◤◢◤◢◤◢◤◢

@@ -1,3 +1,6 @@
 [submodule "submodules/tts-blendr"]
 	path = submodules/tts-blendr
 	url = https://github.com/huement/tts-blendr
+[submodule "submodules/spear-of-a-log"]
+	path = submodules/spear-of-a-log
+	url = https://github.com/huement/spear_of_a-log.git
