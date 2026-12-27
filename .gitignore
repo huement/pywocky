@@ -22,3 +22,7 @@ pywocky/__pycache__/*
 output_images/
 output_images/**/*
 temp/*.gif
+
+# Local media and study data
+/downloads/
+/ai_showdowns/
